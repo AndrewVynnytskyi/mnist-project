@@ -1,0 +1,33 @@
+# configs/train.yaml
+# All hyper-parameters live here — no magic numbers in source code.
+# Override any value from the CLI:
+#   python src/train.py training.lr=3e-4 training.epochs=20
+
+seed: 42
+
+data:
+  root: "./data"
+  num_workers: 4
+
+model:
+  input_size: 784      # 28 × 28
+  hidden_size: 500
+  num_classes: 10
+  dropout_p: 0.3
+
+training:
+  epochs: 10
+  batch_size: 128
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  log_every: 100       # log every N steps
+
+wandb:
+  enabled: true
+  project: "mnist-mlp"
+  run_name: null       # null → W&B generates a name automatically
+  tags: ["mnist", "mlp", "baseline"]
+
+hydra:
+  run:
+    dir: outputs/${now:%Y-%m-%d}/${now:%H-%M-%S}
