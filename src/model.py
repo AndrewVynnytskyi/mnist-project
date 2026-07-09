@@ -9,8 +9,8 @@ class MNISTnet(nn.Module):
         self.net = nn.Sequential(  # list
             nn.Linear(784, hidden_layer),
             nn.BatchNorm1d(hidden_layer),
-            nn.ReLU(inplace=True),
-            nn.Dropout(dropout_p, inplace=True),
+            nn.ReLU(),
+            nn.Dropout(dropout_p),
             nn.Linear(hidden_layer, 10),
         )
 

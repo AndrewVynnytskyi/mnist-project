@@ -7,6 +7,7 @@ import wandb
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
+from tqdm import tqdm
 
 from src.model import MNISTnet
 
@@ -28,6 +29,7 @@ class Trainer:
         self.device = device
         self.model = model.to(self.device)
         self.criterion = torch.nn.CrossEntropyLoss()
+        self.output_dir = out_dir
         self.optimizer = torch.optim.Adam(
             self.model.parameters(), lr=cfg.training.lr, weight_decay=cfg.training.weight_decay
         )
@@ -70,7 +72,9 @@ class Trainer:
 
         return correct / total
 
-    def _save_checkpoint(self, path: Path) -> None:
+    def _save_checkpoint(self, filename: str) -> None:
+        """Persist model weights + optimiser state."""
+        ckpt_path = self.output_dir / filename
         torch.save(
             {
                 "epoch": self.state.epoch,
@@ -79,11 +83,12 @@ class Trainer:
                 "best_acc": self.state.best_acc,
                 "cfg": OmegaConf.to_container(self.cfg),
             },
-            path,
+            ckpt_path,
         )
+        log.info("Checkpoint saved → %s", ckpt_path)
 
     def fit(self, train_loader: DataLoader, test_loader: DataLoader) -> TrainerState:
-        for epoch in range(1, self.cfg.training.epochs + 1):
+        for epoch in tqdm(range(1, self.cfg.training.epochs + 1), desc="Epochs", unit="epoch"):
             self.state.epoch = epoch
 
             loss = self._train_one_epoch(train_loader)
@@ -94,7 +99,7 @@ class Trainer:
 
             if acc > self.state.best_acc:
                 self.state.best_acc = acc
-                self._save_checkpoint(Path("best.pth"))
+                self._save_checkpoint("best.pth")
 
             if wandb.run is not None:
                 wandb.log({"train/loss": loss, "eval/accuracy": acc}, step=epoch)
@@ -103,9 +108,7 @@ class Trainer:
 
 
 def build_dataloaders(
-    data_dir: str,
-    batch_size: int,
-    num_workers: int = 4,
+    data_dir: str | Path, batch_size: int, num_workers: int = 4, pin_memory: bool = False
 ) -> tuple[DataLoader, DataLoader]:
     """Download (if needed) and return train/test DataLoaders.
 
@@ -113,6 +116,7 @@ def build_dataloaders(
         data_dir:    Root directory for the MNIST dataset.
         batch_size:  Mini-batch size.
         num_workers: Parallel data-loading workers.
+        pin_memory:  Whether to pin memory for faster GPU transfer.
 
     Returns:
         (train_loader, test_loader)
@@ -129,10 +133,18 @@ def build_dataloaders(
     test_ds = datasets.MNIST(data_dir, train=False, transform=transform, download=True)
 
     train_loader = DataLoader(
-        train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=True
+        train_ds,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
     )
     test_loader = DataLoader(
-        test_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=True
+        test_ds,
+        batch_size=batch_size,
+        shuffle=False,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
     )
 
     log.info("Dataset sizes — train: %d  test: %d", len(train_ds), len(test_ds))

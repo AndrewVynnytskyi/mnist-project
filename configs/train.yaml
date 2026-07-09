@@ -8,6 +8,7 @@ seed: 42
 data:
   root: "./data"
   num_workers: 4
+  pin_memory: False
 
 model:
   input_size: 784      # 28 × 28
