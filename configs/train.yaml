@@ -24,7 +24,7 @@ training:
   log_every: 100       # log every N steps
 
 wandb:
-  enabled: true
+  enabled: false
   project: "mnist-mlp"
   run_name: null       # null → W&B generates a name automatically
   tags: ["mnist", "mlp", "baseline"]
