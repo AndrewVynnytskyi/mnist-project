@@ -1,0 +1,139 @@
+import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import torch
+import wandb
+from omegaconf import DictConfig, OmegaConf
+from torch.utils.data import DataLoader
+from torchvision import datasets, transforms
+
+from src.model import MNISTnet
+
+log = logging.getLogger(__name__)
+
+
+@dataclass
+class TrainerState:
+    best_acc: float = 0.0
+    epoch: int = 0
+    train_losses: list[float] = field(default_factory=list)
+    train_acc: list[float] = field(default_factory=list)
+
+
+class Trainer:
+    def __init__(
+        self, model: MNISTnet, device: torch.device, cfg: DictConfig, out_dir: Path
+    ) -> None:
+        self.device = device
+        self.model = model.to(self.device)
+        self.criterion = torch.nn.CrossEntropyLoss()
+        self.optimizer = torch.optim.Adam(
+            self.model.parameters(), lr=cfg.training.lr, weight_decay=cfg.training.weight_decay
+        )
+        self.scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+            self.optimizer, T_max=cfg.training.epochs
+        )
+        self.state = TrainerState()
+        self.cfg = cfg
+
+    def _train_one_epoch(self, loader: DataLoader) -> float:
+        self.model.train()
+        total_loss = 0.0
+
+        for step, (images, labels) in enumerate(loader, 1):
+            images, labels = images.to(self.device), labels.to(self.device)
+
+            self.optimizer.zero_grad(set_to_none=True)
+            out = self.model(images)
+            loss = self.criterion(out, labels)
+            loss.backward()
+            self.optimizer.step()
+            total_loss += loss.item()
+        self.scheduler.step()
+        return total_loss / len(loader)
+
+    @torch.no_grad()
+    def _evaluate(self, loader: DataLoader) -> float:
+        self.model.eval()
+        correct = 0
+        total = 0
+
+        for step, (images, labels) in enumerate(loader, 1):
+            images, labels = images.to(self.device), labels.to(self.device)
+
+            out = self.model(images)
+
+            preds = out.argmax(dim=1)
+            correct += preds.eq(labels).sum().item()
+            total += out.size(0)
+
+        return correct / total
+
+    def _save_checkpoint(self, path: Path) -> None:
+        torch.save(
+            {
+                "epoch": self.state.epoch,
+                "model_state": self.model.state_dict(),
+                "optimizer_state": self.optimizer.state_dict(),
+                "best_acc": self.state.best_acc,
+                "cfg": OmegaConf.to_container(self.cfg),
+            },
+            path,
+        )
+
+    def fit(self, train_loader: DataLoader, test_loader: DataLoader) -> TrainerState:
+        for epoch in range(1, self.cfg.training.epochs + 1):
+            self.state.epoch = epoch
+
+            loss = self._train_one_epoch(train_loader)
+            acc = self._evaluate(test_loader)
+
+            self.state.train_losses.append(loss)
+            self.state.train_acc.append(acc)
+
+            if acc > self.state.best_acc:
+                self.state.best_acc = acc
+                self._save_checkpoint(Path("best.pth"))
+
+            if wandb.run is not None:
+                wandb.log({"train/loss": loss, "eval/accuracy": acc}, step=epoch)
+
+        return self.state
+
+
+def build_dataloaders(
+    data_dir: str,
+    batch_size: int,
+    num_workers: int = 4,
+) -> tuple[DataLoader, DataLoader]:
+    """Download (if needed) and return train/test DataLoaders.
+
+    Args:
+        data_dir:    Root directory for the MNIST dataset.
+        batch_size:  Mini-batch size.
+        num_workers: Parallel data-loading workers.
+
+    Returns:
+        (train_loader, test_loader)
+    """
+    # Normalise to zero mean / unit variance (MNIST statistics)
+    transform = transforms.Compose(
+        [
+            transforms.ToTensor(),
+            transforms.Normalize((0.1307,), (0.3081,)),
+        ]
+    )
+
+    train_ds = datasets.MNIST(data_dir, train=True, transform=transform, download=True)
+    test_ds = datasets.MNIST(data_dir, train=False, transform=transform, download=True)
+
+    train_loader = DataLoader(
+        train_ds, batch_size=batch_size, shuffle=True, num_workers=num_workers, pin_memory=True
+    )
+    test_loader = DataLoader(
+        test_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers, pin_memory=True
+    )
+
+    log.info("Dataset sizes — train: %d  test: %d", len(train_ds), len(test_ds))
+    return train_loader, test_loader
