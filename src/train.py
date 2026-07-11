@@ -4,7 +4,7 @@ from pathlib import Path
 
 import torch
 import wandb
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig, ListConfig, OmegaConf
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 from tqdm import tqdm
@@ -24,7 +24,7 @@ class TrainerState:
 
 class Trainer:
     def __init__(
-        self, model: MNISTnet, device: torch.device, cfg: DictConfig, out_dir: Path
+        self, model: MNISTnet, device: torch.device, cfg: DictConfig | ListConfig, out_dir: Path
     ) -> None:
         self.device = device
         self.model = model.to(self.device)
