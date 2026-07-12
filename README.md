@@ -16,7 +16,8 @@ pre-commit install
 
 Everything is driven from the notebooks — there is no CLI entry point. Config is loaded directly
 with `OmegaConf.load("../configs/train.yaml")` inside each notebook and overridden as needed
-(e.g. `cfg.wandb.enabled = False`).
+(e.g. `cfg.data.root`, `cfg.wandb.enabled`). W&B logging requires `wandb login` first (see
+[Weights & Biases](#weights--biases) below).
 
 ## Project structure
 
@@ -57,22 +58,26 @@ each notebook (`MNISTnet`, 500 hidden units, 398,510 parameters, Adam + cosine L
 
 | Metric | Value |
 |---|---|
-| Test accuracy | 98.32% |
+| Test accuracy | 98.34% |
+
+[View live run on W&B →](https://wandb.ai/nikoljavin-/mnist-mlp/runs/cpli6q9n)
 
 ### FGSM adversarial robustness (`02_fgsm_experiment.ipynb`)
 
 | ε (perturbation magnitude) | Test accuracy |
 |---|---|
-| 0.00 | 98.32% |
-| 0.05 | 96.46% |
-| 0.10 | 92.65% |
-| 0.15 | 86.04% |
-| 0.20 | 73.63% |
-| 0.30 | 37.36% |
-| 0.40 | 13.51% |
+| 0.00 | 98.34% |
+| 0.05 | 96.43% |
+| 0.10 | 92.74% |
+| 0.15 | 85.92% |
+| 0.20 | 73.61% |
+| 0.30 | 36.51% |
+| 0.40 | 12.88% |
 
 Accuracy degrades smoothly and substantially with perturbation size — by ε=0.30 the model is
 already worse than random-adjacent, despite the perturbation being visually subtle at that scale.
+
+[View live run (curve + example images) on W&B →](https://wandb.ai/nikoljavin-/mnist-fgsm/runs/z7gwquda)
 
 ### Integrated Gradients interpretability (`03_gradcam_experiment.ipynb`)
 
@@ -81,27 +86,38 @@ Attribution is tightly localised (2-3 hotspots on a single dominant stroke) for 
 digits that share strokes with the most visual neighbours. Full reasoning and the heatmap grid are
 in the notebook.
 
+[View live run (heatmap grid) on W&B →](https://wandb.ai/nikoljavin-/mnist-interpretability/runs/v4ydgpt5)
+
 ### Data efficiency / few-shot (`04_few_shot_experiment.ipynb`)
 
 | Samples / class | Test accuracy |
 |---|---|
-| 50 | 87.29% |
-| 100 | 89.47% |
-| 250 | 93.03% |
-| 500 | 94.24% |
-| 1000 | 96.00% |
+| 50 | 87.60% |
+| 100 | 90.77% |
+| 250 | 92.81% |
+| 500 | 94.42% |
+| 1000 | 96.14% |
 | all (~6000) | 98.30% |
 
-Knee at ~250-500 samples/class: the steepest per-doubling gains (50→100: +2.2pts, 100→250:
-+3.6pts) are mostly spent by 250/class, after which returns diminish (250→500: +1.2pts) — though
-accuracy keeps climbing gradually all the way to the full dataset rather than hard-plateauing.
+Knee at ~100-250 samples/class: the 50→100 jump gains +3.2pts, and each doubling after that gains
+progressively less (100→250: +2.0pts, 250→500: +1.6pts) before ticking back up toward the full
+dataset (1000→all: +2.2pts) — a gradual climb rather than a hard plateau.
+
+[View runs (one per `n`) on W&B →](https://wandb.ai/nikoljavin-/mnist-few-shot)
+
+## Weights & Biases
+
+Each experiment logs to its own W&B project (linked above, per section): `mnist-mlp`,
+`mnist-fgsm`, `mnist-interpretability`, `mnist-few-shot`, all under the `nikoljavin-` entity.
+Enable/disable per notebook via `cfg.wandb.enabled`; requires `wandb login` once per machine.
 
 ## Known limitations
 
 - No CLI / `@hydra.main` entry point — deliberate, since this workflow is notebook-only.
-- W&B logging is wired through `Trainer.fit()` (gated on `cfg.wandb.enabled`) but disabled in
-  every notebook (`cfg.wandb.enabled = False`) — no runs have been logged externally yet.
-- The Dockerfile's builder stage copies only `pyproject.toml` before running
-  `pip install ".[dev]"`; since packaging now requires the actual `src/` sources to build, the
-  image needs its `COPY` order fixed before it will build successfully. Not exercised by the
-  notebook workflow above.
+- The few-shot sweep (`04_few_shot_experiment.ipynb`) trains 6 models in one loop, each with its
+  own `wandb.init`/`finish` cycle. Earlier attempts without explicit cleanup between iterations
+  (leftover `DataLoader` workers, unreleased torch/wandb state) stalled for 10+ minutes on the 3rd
+  sub-run specifically — fixed by adding `del trainer, model, loader, subset; gc.collect()` and
+  `num_workers=0` at the end of each iteration (the full 6-run sweep now completes in under a
+  minute). The `mnist-few-shot` W&B project still contains orphaned partial runs from the earlier
+  failed attempts, left in place since bulk-deleting W&B runs wasn't authorized.
