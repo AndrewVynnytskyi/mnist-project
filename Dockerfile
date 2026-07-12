@@ -18,9 +18,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /build
 
-# Copy dependency manifest first — Docker layer-caches this step
-# unless pyproject.toml changes, so re-builds are fast.
-COPY pyproject.toml ./
+# `pip install ".[dev]"` below builds this project itself, which needs the actual
+# package source (src/) and the file pyproject.toml's readme= field points at
+# (README.md) present — not just pyproject.toml. Copying only pyproject.toml here
+# would make the build fail with "did not find files for src". This does mean the
+# pip-install layer is invalidated on any source change, not just dependency
+# changes — a deliberate tradeoff for a correct build over a faster one.
+COPY pyproject.toml README.md ./
+COPY src/ ./src/
 
 # Create isolated virtual environment
 RUN python -m venv /opt/venv
@@ -58,8 +63,11 @@ USER appuser
 # Expose W&B environment variable (pass your key with -e WANDB_API_KEY=...)
 ENV WANDB_API_KEY=""
 ENV PYTHONUNBUFFERED=1
-ENV PYTHONPATH="/app/src"
+
+# Note: no PYTHONPATH override needed — the project is installed into the venv
+# (see builder stage), and all internal imports use the `src.` prefix
+# (e.g. `from src.model import MNISTnet`), matching that installed layout.
 
 # Default: run training with the bundled config.
-# Override with: docker run <image> python src/experiments/adversarial_fgsm.py ...
-CMD ["python", "src/train.py"]
+# Override with: docker run <image> python -m src.experiments.adversarial_fgsm ...
+CMD ["python", "-m", "src.train"]

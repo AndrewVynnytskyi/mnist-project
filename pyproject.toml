@@ -13,7 +13,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name        = "mnist-project"
 version     = "0.1.0"
-description = "MNIST digit classification with MLP, adversarial attacks, and Grad-CAM"
+description = "MNIST digit classification with MLP, adversarial attacks, and Integrated Gradients"
 readme      = "README.md"
 requires-python = ">=3.10"
 license     = { text = "MIT" }
@@ -45,9 +45,18 @@ dev = [
     "ipykernel>=6.29.0",        # Jupyter support
 ]
 
-# ---------- Scripts exposed as CLI commands ----------
-[project.scripts]
-mnist-train = "src.train:main"
+# Note: no [project.scripts] CLI entry point. This workflow is notebook-only —
+# config is loaded directly with `OmegaConf.load(...)` inside each notebook,
+# so there is no `@hydra.main` / `main()` for a console script to call.
+
+# ---------- Package discovery ----------
+# Without this, setuptools' auto-discovery does not reliably register `src` as an
+# importable package (it's ambiguous between "src" being the package itself vs. a
+# src-layout container) — `pip install -e .` can succeed while `import src` still
+# fails. Being explicit makes `from src.model import ...` work everywhere,
+# independent of the caller's working directory.
+[tool.setuptools.packages.find]
+include = ["src*"]
 
 # ---------- Tooling configuration ----------
 [tool.ruff]

@@ -5,7 +5,16 @@ import torch
 import torch.nn.functional as F  # noqa: N812
 from matplotlib import pyplot as plt
 
+from src.train import MNIST_MEAN, MNIST_STD
+
 log = logging.getLogger(__name__)
+
+# The dataloaders feed the model *normalised* images (mean=0.1307, std=0.3081),
+# not raw [0, 1] pixels. FGSM must clamp to the valid range in that same
+# normalised space, otherwise clamp(x + delta, 0, 1) corrupts every image
+# regardless of epsilon (background pixels ~-0.42 get crushed to 0, etc.).
+_PIXEL_MIN = (0.0 - MNIST_MEAN) / MNIST_STD
+_PIXEL_MAX = (1.0 - MNIST_MEAN) / MNIST_STD
 
 
 def fgsm_attack(
@@ -16,18 +25,22 @@ def fgsm_attack(
     """Apply a single FGSM perturbation.
 
     δ = ε · sign(∇_x J(θ, x, y))
-    x_adv = clamp(x + δ,  min=0, max=1)
+    x_adv = clamp(x + δ,  min, max)
+
+    `epsilon` is interpreted in *normalised* pixel units, and the clamp bounds
+    are the normalised equivalents of raw [0, 1] (see `_PIXEL_MIN`/`_PIXEL_MAX`)
+    since the model always sees normalised input, never raw pixels.
 
     Args:
-        image:    Clean image tensor (B, C, H, W).
-        epsilon:  Perturbation magnitude.
+        image:    Clean, normalised image tensor (B, C, H, W).
+        epsilon:  Perturbation magnitude, in normalised pixel units.
         gradient: Gradient of the loss w.r.t. input.
 
     Returns:
-        Adversarial image, pixel-clamped to [0, 1].
+        Adversarial image, clamped to the valid normalised pixel range.
     """
     perturbation = epsilon * gradient.sign()
-    return torch.clamp(image + perturbation, 0.0, 1.0)
+    return torch.clamp(image + perturbation, _PIXEL_MIN, _PIXEL_MAX)
 
 
 def evaluate_robustness(
@@ -89,6 +102,7 @@ def plot_robustness_curve(
     accuracies: list[float],
     save_path: Path,
 ) -> None:
+    """Plot test accuracy (%) vs FGSM perturbation magnitude and save to `save_path`."""
     fig, ax = plt.subplots(figsize=(7, 4))
     ax.plot(epsilons, [a * 100 for a in accuracies], "o-", linewidth=2, color="#4C72B0")
     ax.set_xlabel("Perturbation magnitude ε", fontsize=13)
@@ -110,6 +124,8 @@ def plot_adversarial_examples(
     epsilon: float,
     save_path: Path,
 ) -> None:
+    """Plot a clean-vs-adversarial image grid (from `evaluate_robustness`'s `examples`
+    output) at a given epsilon, with prediction correctness colour-coded, and save it."""
     n = len(examples)
     fig, axes = plt.subplots(2, n, figsize=(2.5 * n, 5))
     fig.suptitle(f"ε = {epsilon:.2f}  — clean (top) vs adversarial (bottom)", fontsize=13)
