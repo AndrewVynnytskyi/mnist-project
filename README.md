@@ -76,6 +76,8 @@ each notebook (`MNISTnet`, 500 hidden units, 398,510 parameters, Adam + cosine L
 | 0.30 | 36.51% |
 | 0.40 | 12.88% |
 
+![FGSM robustness curve](assets/fgsm_robustness_curve.png)
+
 Accuracy degrades smoothly and substantially with perturbation size — by ε=0.30 the model is
 already worse than random-adjacent, despite the perturbation being visually subtle at that scale.
 
@@ -85,8 +87,9 @@ already worse than random-adjacent, despite the perturbation being visually subt
 
 Attribution is tightly localised (2-3 hotspots on a single dominant stroke) for digits **1** and
 **7**. It's diffuse (spread across the whole loop/curve) for digits **0**, **6**, and **8** — the
-digits that share strokes with the most visual neighbours. Full reasoning and the heatmap grid are
-in the notebook.
+digits that share strokes with the most visual neighbours.
+
+![Integrated Gradients attribution, one digit per class](assets/integrated_gradients_grid.png)
 
 [View live run (heatmap grid) on W&B →](https://wandb.ai/nikoljavin-/mnist-interpretability/runs/v4ydgpt5)
 
@@ -100,6 +103,8 @@ in the notebook.
 | 500 | 94.42% |
 | 1000 | 96.14% |
 | all (~6000) | 98.30% |
+
+![Data efficiency curve](assets/few_shot_data_efficiency.png)
 
 Knee at ~100-250 samples/class: the 50→100 jump gains +3.2pts, and each doubling after that gains
 progressively less (100→250: +2.0pts, 250→500: +1.6pts) before ticking back up toward the full
