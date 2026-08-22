@@ -60,6 +60,8 @@ each notebook (`MNISTnet`, 500 hidden units, 398,510 parameters, Adam + cosine L
 |---|---|
 | Test accuracy | 98.34% |
 
+![Baseline training curves](assets/baseline_training_curves.png)
+
 [View live run on W&B →](https://wandb.ai/nikoljavin-/mnist-mlp/runs/cpli6q9n)
 
 ### FGSM adversarial robustness (`02_fgsm_experiment.ipynb`)
